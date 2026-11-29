@@ -128,10 +128,10 @@ body.locked .wrap{display:none}
 .delta.up{color:var(--ok)} .delta.down{color:var(--crit)} .delta.flat{color:var(--muted)}
 .stack{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--nd-bg)}
 .stack i{display:block;height:100%}
-.stack .c{background:var(--ok)} .stack .p{background:var(--warn)} .stack .n{background:var(--crit)}
+.stack .c{background:var(--ok)} .stack .p{background:var(--warn)} .stack .n{background:var(--crit)} .stack .s{background:var(--nd)}
 .counts{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .78rem/1.3 var(--f-data);color:var(--muted)}
 .counts b{font-weight:600}
-.counts .c b{color:var(--ok)} .counts .p b{color:var(--warn)} .counts .n b{color:var(--crit)}
+.counts .c b{color:var(--ok)} .counts .p b{color:var(--warn)} .counts .n b{color:var(--crit)} .counts .s b{color:var(--nd)}
 .pill{font:600 .7rem/1 var(--f-data);letter-spacing:.06em;text-transform:uppercase;padding:5px 8px;border-radius:5px;white-space:nowrap}
 .pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.warn{background:var(--warn-bg);color:var(--warn)}
 .pill.crit{background:var(--crit-bg);color:var(--crit)} .pill.nd{background:var(--nd-bg);color:var(--nd)}
@@ -161,7 +161,7 @@ tr.grp td{font:600 .72rem/1.2 var(--f-data);letter-spacing:.08em;text-transform:
 .vs{font:500 .84rem/1.2 var(--f-data);font-variant-numeric:tabular-nums;white-space:nowrap}
 .vs .a{color:var(--p1)} .vs .b{color:var(--p2)}
 .tag-v{font:600 .72rem/1 var(--f-data);padding:4px 7px;border-radius:5px;white-space:nowrap}
-.tag-v.C{background:var(--ok-bg);color:var(--ok)} .tag-v.P{background:var(--warn-bg);color:var(--warn)} .tag-v.N{background:var(--crit-bg);color:var(--crit)} .tag-v.X{color:var(--nd)}
+.tag-v.C{background:var(--ok-bg);color:var(--ok)} .tag-v.P{background:var(--warn-bg);color:var(--warn)} .tag-v.N{background:var(--crit-bg);color:var(--crit)} .tag-v.S{background:var(--nd-bg);color:var(--nd)} .tag-v.X{color:var(--nd)}
 td.late{color:var(--crit);font-weight:600}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.8rem;color:var(--muted)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
@@ -234,7 +234,7 @@ footer{color:var(--muted);font-size:.8rem;display:grid;gap:4px;max-width:90ch}
   <div class="frow">
     <div class="field" style="flex:1 1 420px"><label>KPI</label><div class="kpi-tabs" id="kpiTabs" role="group" aria-label="Elegir KPI"></div></div>
     <div class="field"><label for="fRes">Resultado (lista de cargas)</label>
-      <select id="fRes"><option value="__all">Todos</option><option value="C">Cumple</option><option value="P">Cumple parcialmente</option><option value="N">No cumple</option></select></div>
+      <select id="fRes"><option value="__all">Todos</option><option value="C">Cumple</option><option value="P">Cumple parcialmente</option><option value="N">No cumple</option><option value="S">Sin carga</option></select></div>
   </div>
   <div class="fbar">
     <span id="periodNote" class="fnote"></span>
@@ -355,8 +355,8 @@ const day0=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
 const parseISO=s=>{const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?new Date(+m[1],m[2]-1,+m[3]):null;};
 const addDays=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
 const tipoDe=s=>{const n=norm(s);return n.startsWith('planta')?'Plantas':n.startsWith('hospital')?'Hospitales':n.startsWith('penitenciar')?'Penitenciarías':'Otros';};
-const LV={C:'Cumple',P:'Cumple parcialmente',N:'No cumple'};
-const LVs={C:'Cumple',P:'Parcial',N:'No cumple'};
+const LV={C:'Cumple',P:'Cumple parcialmente',N:'No cumple',S:'Sin carga'};
+const LVs={C:'Cumple',P:'Parcial',N:'No cumple',S:'Sin carga'};
 
 /* ===================== LECTURA ===================== */
 function parseCSV(text){
@@ -438,9 +438,16 @@ function toRows06(data){
   return out;
 }
 // Por servicio y día: si hay respuesta del repartidor, cuenta solo la última de ese día y el 06 del formulario principal queda reemplazado
+// Una sola carga por servicio y día: vale la primera; las siguientes del mismo día no se cuentan
+function firstPerDay(rows){
+  const k=x=>norm(x.servicio)+'|'+dKey(x.fecha), first={};
+  rows.forEach(x=>{const kk=k(x);if(!first[kk]||x.fecha<first[kk].fecha)first[kk]=x;});
+  S.dupes=(S.dupes||0)+rows.length-Object.keys(first).length;
+  return rows.filter(x=>first[k(x)]===x);
+}
 function merge06(main,rep){
   const k=x=>norm(x.servicio)+'|'+dKey(x.fecha);
-  const last={}; rep.forEach(x=>{const kk=k(x);if(!last[kk]||x.fecha>last[kk].fecha)last[kk]=x;});
+  const last={}; rep.forEach(x=>{const kk=k(x);if(!last[kk]||x.fecha<last[kk].fecha)last[kk]=x;});
   main.forEach(x=>{x.src='main';if(last[k(x)]&&x.c06){x.c06Obs=x.c06;x.c06=null;}});
   return main.concat(Object.values(last));
 }
@@ -509,11 +516,11 @@ function scope(rows){return rows.filter(x=>(S.tipo==='__all'||x.tipo===S.tipo)&&
 function servList(){return [...new Set([...SERVICIOS,...S.rows.map(r=>r.servicio)])].filter(s=>(S.tipo==='__all'||tipoDe(s)===S.tipo)&&(S.serv==='__all'||s===S.serv));}
 function ctrlStat(xs,id){
   const v=xs.map(x=>x[id]).filter(Boolean);
-  const C=v.filter(x=>x==='C').length,P=v.filter(x=>x==='P').length,N=v.filter(x=>x==='N').length,n=v.length;
-  const pct=n?C/n*100:null;
-  const st=pct==null?'nd':N>0?'crit':(pct<CONFIG.META||P>0)?'warn':'ok';
+  const C=v.filter(x=>x==='C').length,P=v.filter(x=>x==='P').length,N=v.filter(x=>x==='N').length,SC=v.filter(x=>x==='S').length,n=v.length;
+  const pct=n?C/n*100:null;   // sobre todos los días del calendario: los días sin carga cuentan en contra
+  const st=pct==null?'nd':N>0?'crit':(pct<CONFIG.META||P>0||SC>0)?'warn':'ok';
   const pill=pct==null?'nd':pct>=CONFIG.META?'ok':pct>=CONFIG.META-15?'warn':'crit';
-  return {C,P,N,n,pct,st,pill};
+  return {C,P,N,SC,n,pct,st,pill};
 }
 function respStat(xs){
   const v=xs.map(x=>x.vel).filter(x=>x!=null);
@@ -526,10 +533,10 @@ function respStat(xs){
 // Valor de un KPI sobre un conjunto de cargas: {v, unit, pill, txt, detail}
 function kpiVal(k,xs){
   if(k.type==='ctrl'){const s=ctrlStat(xs,k.id);return {v:s.pct,unit:'%',pill:s.pill,st:s.st,s,txt:s.pct==null?'—':fmt(s.pct,1)+' %',
-    detail:`${s.C} cumple · ${s.P} parcial · ${s.N} no cumple`,meta:`mín. ${CONFIG.META} %`};}
+    detail:`${s.C} cumple · ${s.P} parcial · ${s.N} no cumple · ${s.SC} sin carga`,meta:`mín. ${CONFIG.META} %`};}
   if(k.type==='resp'){const s=respStat(xs);return {v:s.pct,unit:'%',pill:s.pill,st:s.st,s,txt:s.pct==null?'—':fmt(s.pct,1)+' %',
     detail:`${s.same} mismo día · ${s.d2} a 2 días · ${s.d7} a 7 días · ${s.none} sin respuesta`,meta:`mín. ${CONFIG.META_RESP} % el mismo día`};}
-  const tot=xs.filter(x=>x.src!=='rep').reduce((a,x)=>a+x.recl,0), serv=new Set(xs.filter(x=>x.recl>0).map(x=>x.servicio));
+  const tot=xs.filter(x=>x.src==='main').reduce((a,x)=>a+x.recl,0), serv=new Set(xs.filter(x=>x.recl>0).map(x=>x.servicio));
   return {v:tot,unit:'',pill:tot?'warn':'ok',st:tot?'warn':'ok',s:{tot,serv},txt:String(tot),detail:`en ${serv.size} ${serv.size===1?'servicio':'servicios'}`,meta:'menos es mejor',lower:true};
 }
 // Variación cronológica: valor del período más reciente menos el del más antiguo
@@ -564,7 +571,7 @@ function alertsFor(xs,all){
     items.push({c:'warn',tag:'PARCIAL',t:`${pc.length} ${pc.length===1?'control':'controles'} con «Cumple parcialmente».`,
       list:Object.entries(by).sort((a,b)=>b[1].length-a[1].length).map(([s,l])=>`${s}: ${l.length} (${[...new Set(l)].join(', ')})`)});}
   const now=new Date();
-  const lastBy=s=>{const r=all.filter(x=>x.servicio===s&&x.src!=='rep');return r.length?r.reduce((a,x)=>x.fecha>a?x.fecha:a,r[0].fecha):null;};
+  const lastBy=s=>{const r=all.filter(x=>x.servicio===s&&x.src==='main');return r.length?r.reduce((a,x)=>x.fecha>a?x.fecha:a,r[0].fecha):null;};
   const late=servList().map(s=>({s,l:lastBy(s)})).filter(o=>!o.l||(now-o.l)/864e5>CONFIG.SIN_CARGA_DIAS);
   if(late.length) items.push({c:'warn',tag:'SIN CARGA',t:`${late.length} ${late.length===1?'servicio no carga':'servicios no cargan'} el formulario hace más de ${CONFIG.SIN_CARGA_DIAS} días.`,
     list:late.map(o=>`${o.s}: ${o.l?'última carga '+dLabel(o.l):'sin cargas'}`)});
@@ -574,9 +581,28 @@ function alertsFor(xs,all){
 }
 
 /* ===================== ESTADO CALCULADO (lo usan pantalla, Excel y PDF) ===================== */
+// Todos los días del calendario cuentan. Por cada servicio y día sin carga (desde el primer registro del sistema
+// hasta ayer) se agrega un registro «Sin carga» en cada control que no tenga dato. El día de hoy cuenta solo si ya se cargó.
+function withMissing(xs,r){
+  if(!S.rows.length) return xs;
+  const first=day0(S.rows.reduce((a,x)=>x.fecha<a?x.fecha:a,S.rows[0].fecha));
+  const yest=addDays(day0(new Date()),-1);
+  const start=r[0]>first?r[0]:first, end=r[1]<yest?r[1]:yest;
+  if(start>end) return xs;
+  const have={};
+  xs.forEach(x=>{const kk=x.servicio+'|'+dKey(x.fecha);const h=have[kk]??={};CTRL.forEach(c=>{if(x[c.id]||x[c.id+'Obs'])h[c.id]=1;});});
+  const out=[];
+  for(let d=new Date(start);d<=end;d=addDays(d,1)){
+    servList().forEach(sv=>{const h=have[sv+'|'+dKey(d)]||{};const miss=CTRL.filter(c=>!h[c.id]);if(!miss.length)return;
+      const o={fecha:new Date(d.getFullYear(),d.getMonth(),d.getDate(),12),servicio:sv,tipo:tipoDe(sv),resp:'',reclRaw:'',velRaw:'',recl:0,vel:null,src:'sin'};
+      CTRL.forEach(c=>{const m=miss.includes(c);o[c.id]=m?'S':null;o[c.id+'Raw']=m?'Sin carga':'';});
+      out.push(o);});
+  }
+  return xs.concat(out);
+}
 function compute(){
   const all=scope(S.rows), r1=range(S.p1), r2=S.cmp?range(S.p2):null;
-  const x1=inRange(all,r1), x2=r2?inRange(all,r2):null;
+  const x1=withMissing(inRange(all,r1),r1), x2=r2?withMissing(inRange(all,r2),r2):null;
   return {all,r1,r2,x1,x2,kpis:visibleKpis(),servs:servList(),alerts:alertsFor(x1,all)};
 }
 
@@ -595,17 +621,19 @@ function buildFilters(){
 
 function render(){
   const D=compute(), {x1,x2,r1,r2,kpis}=D;
-  const xm=x1.filter(x=>x.src!=='rep'), nRep=x1.length-xm.length, withData=new Set(xm.map(x=>x.servicio));
+  const xm=x1.filter(x=>x.src==='main'), nRep=x1.filter(x=>x.src==='rep').length, withData=new Set(xm.map(x=>x.servicio));
   $('periodNote').textContent=`Período 1: ${rangeText(r1)} · ${xm.length} ${xm.length===1?'carga':'cargas'}${nRep?` + ${nRep} del repartidor`:''} · ${withData.size} de ${D.servs.length} servicios cargaron`+
-    (r2?` · Período 2: ${rangeText(r2)} · ${x2.filter(x=>x.src!=='rep').length} cargas`:'');
+    (()=>{const sd=new Set(x1.filter(x=>x.src==='sin').map(x=>x.servicio+dKey(x.fecha))).size;return sd?` · ${sd} ${sd===1?'día':'días'} sin carga`:'';})()+
+    (S.dupes?` · ${S.dupes} ${S.dupes===1?'carga repetida no contada':'cargas repetidas no contadas'}`:'')+
+    (r2?` · Período 2: ${rangeText(r2)} · ${x2.filter(x=>x.src==='main').length} cargas`:'');
 
   // Tarjetas
   $('cards').className='cards'+(kpis.length===1?' one':'');
   $('cards').innerHTML=kpis.map(k=>{
     const a=kpiVal(k,x1), b=r2?kpiVal(k,x2):null, w=t=>a.s.n?a.s[t]/a.s.n*100:0;
     let bar='',counts='';
-    if(k.type==='ctrl'){bar=`<div class="stack" role="img" aria-label="${a.detail}"><i class="c" style="width:${w('C')}%"></i><i class="p" style="width:${w('P')}%"></i><i class="n" style="width:${w('N')}%"></i></div>`;
-      counts=`<div class="counts"><span class="c"><b>${a.s.C}</b> cumple</span><span class="p"><b>${a.s.P}</b> parcial</span><span class="n"><b>${a.s.N}</b> no cumple</span></div>`;}
+    if(k.type==='ctrl'){bar=`<div class="stack" role="img" aria-label="${a.detail}"><i class="c" style="width:${w('C')}%"></i><i class="p" style="width:${w('P')}%"></i><i class="n" style="width:${w('N')}%"></i><i class="s" style="width:${w('SC')}%"></i></div>`;
+      counts=`<div class="counts"><span class="c"><b>${a.s.C}</b> cumple</span><span class="p"><b>${a.s.P}</b> parcial</span><span class="n"><b>${a.s.N}</b> no cumple</span><span class="s"><b>${a.s.SC}</b> sin carga</span></div>`;}
     else if(k.type==='resp'){const s=a.s;bar=`<div class="stack" role="img" aria-label="${a.detail}"><i class="c" style="width:${w('same')}%"></i><i class="p" style="width:${w('d2')+w('d7')}%"></i><i class="n" style="width:${w('none')}%"></i></div>`;
       counts=`<div class="counts"><span class="c"><b>${s.same}</b> mismo día</span><span class="p"><b>${s.d2}</b> 2 días</span><span class="p"><b>${s.d7}</b> 7 días</span><span class="n"><b>${s.none}</b> sin respuesta</span></div>`;}
     else{const by=[...a.s.serv].map(s=>[s,x1.filter(x=>x.servicio===s).reduce((t,x)=>t+x.recl,0)]).sort((p,q)=>q[1]-p[1]);
@@ -635,7 +663,7 @@ function renderCompare(D){
   $('cmpPeriods').innerHTML=`<span><i style="background:var(--p1)"></i>Período 1: ${rangeText(r1)}</span><span><i style="background:var(--p2)"></i>Período 2: ${rangeText(r2)}</span>`;
   $('cmpTable').innerHTML=`<thead><tr><th>KPI</th><th class="n">Período 1</th><th class="n">Período 2</th><th class="n">Variación</th><th>Cargas 1 / 2</th></tr></thead><tbody>`+
     kpis.map(k=>{const a=kpiVal(k,x1),b=kpiVal(k,x2),vr=variation(k,a.v,b.v,r1,r2);
-      const n1=k.type==='recl'?x1.filter(x=>x.src!=='rep').length:a.s.n, n2=k.type==='recl'?x2.filter(x=>x.src!=='rep').length:b.s.n;
+      const n1=k.type==='recl'?x1.filter(x=>x.src==='main').length:a.s.n, n2=k.type==='recl'?x2.filter(x=>x.src==='main').length:b.s.n;
       return `<tr><td>${k.code} ${esc(k.name)}</td><td class="n" style="color:var(--p1)">${a.txt}</td><td class="n" style="color:var(--p2)">${b.txt}</td>
         <td class="n">${vr?`<span class="delta ${vr.cls}">${vr.txt}</span>`:'—'}</td><td class="n" style="text-align:left">${n1} / ${n2}</td></tr>`;}).join('')+'</tbody>';
   // Gráfico de barras agrupadas (solo indicadores en %)
@@ -665,7 +693,7 @@ function renderCompare(D){
 
 function renderMatrix(D){
   const {x1,kpis}=D, now=new Date();
-  const cellC=s=>s.n?`<span class="cell ${s.st}" title="${s.C} cumple · ${s.P} parcial · ${s.N} no cumple">${fmt(s.pct)} %<small>${s.N?s.N+' NC':s.P?s.P+' parc.':s.n+' cargas'}</small></span>`:'<span class="cell nd">—</span>';
+  const cellC=s=>s.n?`<span class="cell ${s.st}" title="${s.C} cumple · ${s.P} parcial · ${s.N} no cumple · ${s.SC} sin carga">${fmt(s.pct)} %<small>${[s.N?s.N+' NC':'',s.P?s.P+' parc.':'',s.SC?s.SC+' sin carga':''].filter(Boolean).join(' · ')||s.n+' días'}</small></span>`:'<span class="cell nd">—</span>';
   const cellK=(k,rx)=>{
     if(k.type==='ctrl') return `<td class="ctr">${cellC(ctrlStat(rx,k.id))}</td>`;
     if(k.type==='resp'){const r=respStat(rx);return `<td class="ctr">${r.n?`<span class="cell ${r.st}" title="${r.same} mismo día · ${r.d2} 2 días · ${r.d7} 7 días · ${r.none} sin respuesta">${fmt(r.pct)} %<small>${r.n} resp.</small></span>`:'<span class="cell nd">—</span>'}</td>`;}
@@ -674,7 +702,7 @@ function renderMatrix(D){
   ['Plantas','Hospitales','Penitenciarías','Otros'].forEach(g=>{const ss=D.servs.filter(s=>tipoDe(s)===g);if(!ss.length)return;
     body+=`<tr class="grp"><td colspan="${kpis.length+3}">${g}</td></tr>`;
     ss.forEach(sv=>{const rx=x1.filter(x=>x.servicio===sv);const l=D.alerts.lastBy(sv);const lateD=l?(now-l)/864e5:null;
-      body+=`<tr><td>${esc(sv)}</td><td class="n">${rx.filter(x=>x.src!=='rep').length}</td>${kpis.map(k=>cellK(k,rx)).join('')}<td class="n ${lateD==null||lateD>CONFIG.SIN_CARGA_DIAS?'late':''}">${l?dLabel(l):'nunca'}</td></tr>`;});});
+      body+=`<tr><td>${esc(sv)}</td><td class="n">${rx.filter(x=>x.src==='main').length}</td>${kpis.map(k=>cellK(k,rx)).join('')}<td class="n ${lateD==null||lateD>CONFIG.SIN_CARGA_DIAS?'late':''}">${l?dLabel(l):'nunca'}</td></tr>`;});});
   $('matrix').innerHTML=`<thead><tr><th>Servicio</th><th class="n">Cargas</th>${kpis.map(k=>`<th class="${k.type==='recl'?'n':'ctr'}">${k.code} ${k.short}</th>`).join('')}<th class="n">Última carga</th></tr></thead><tbody>${body}</tbody>`;
 }
 
@@ -711,17 +739,18 @@ function entryCols(){
   return KPIS.filter(k=>vis.includes(k.id));
 }
 function renderEntries(D){
-  const rows=resFilter(D.x1).sort((a,b)=>b.fecha-a.fecha), cols=entryCols();
-  $('entriesNote').textContent=`${rows.length} ${rows.length===1?'carga':'cargas'}${S.res!=='__all'?` con «${LV[S.res]}»`:''}`;
+  const rows=resFilter(D.x1).filter(x=>x.src!=='sin'||S.res==='S').sort((a,b)=>b.fecha-a.fecha), cols=entryCols();
+  $('entriesNote').textContent=S.res==='S'?`${rows.length} ${rows.length===1?'día':'días'} sin carga`:`${rows.length} ${rows.length===1?'carga':'cargas'}${S.res!=='__all'?` con «${LV[S.res]}»`:''}`;
   const tv=v=>v?`<span class="tag-v ${v}">${LVs[v]}</span>`:'<span class="tag-v X">—</span>';
   const cell=(k,x)=>{
     if(x.src==='rep'&&k.id!=='c06') return '<td></td>';
+    if(x.src==='sin'&&!CTRL.some(c=>c.id===k.id)) return '<td></td>';
     if(k.id==='c04') return `<td class="n">${x.recl||'—'}</td>`;
     if(k.id==='c05') return `<td>${x.velRaw?`<span class="tag-v ${x.vel===0?'C':x.vel===99?'N':'P'}">${esc(x.velRaw.replace(/^Se responde /i,''))}</span>`:'<span class="tag-v X">—</span>'}</td>`;
     if(k.id==='c06'&&x.c06Obs) return `<td><span class="tag-v X" title="Reemplazado por la respuesta del repartidor"><s>${LVs[x.c06Obs]}</s> reemplazado</span></td>`;
     return `<td>${tv(x[k.id])}</td>`;};
   $('entries').innerHTML=`<thead><tr><th>Fecha y hora</th><th>Servicio</th>${cols.map(k=>`<th${k.id==='c04'?' class="n"':''}>${k.code} ${k.short}</th>`).join('')}<th>Responsable</th></tr></thead><tbody>`+
-    (rows.length?rows.map(x=>`<tr><td class="n" style="text-align:left">${tLabel(x.fecha)}</td><td>${esc(x.servicio)}${x.src==='rep'?' <span class="tag-v X">repartidor</span>':''}</td>${cols.map(k=>cell(k,x)).join('')}<td>${esc(x.resp)}</td></tr>`).join('')
+    (rows.length?rows.map(x=>`<tr><td class="n" style="text-align:left">${x.src==='sin'?dLabel(x.fecha):tLabel(x.fecha)}</td><td>${esc(x.servicio)}${x.src==='rep'?' <span class="tag-v X">repartidor</span>':''}</td>${cols.map(k=>cell(k,x)).join('')}<td>${esc(x.resp)}</td></tr>`).join('')
       :`<tr><td colspan="${cols.length+3}">No hay cargas con estos filtros.</td></tr>`)+'</tbody>';
 }
 
@@ -735,7 +764,7 @@ function filtersText(){
 }
 function fileBase(D){return `KPI_CLISA_${dKey(D.r1[0])}_a_${dKey(D.r1[1])}${D.r2?`_vs_${dKey(D.r2[0])}_a_${dKey(D.r2[1])}`:''}`;}
 function rowExport(x,cols){
-  return [dFull(x.fecha),`${pad(x.fecha.getHours())}:${pad(x.fecha.getMinutes())}`,x.servicio,x.tipo,x.src==='rep'?'Repartidor':'Formulario principal',
+  return [dFull(x.fecha),`${pad(x.fecha.getHours())}:${pad(x.fecha.getMinutes())}`,x.servicio,x.tipo,x.src==='rep'?'Repartidor':x.src==='sin'?'Sin carga':'Formulario principal',
     ...cols.map(k=>{if(x.src==='rep'&&k.id!=='c06')return '';if(k.id==='c04')return x.src==='rep'?'':x.recl;if(k.id==='c05')return x.velRaw;
       if(k.id==='c06'&&x.c06Obs)return `${LVs[x.c06Obs]} (reemplazado)`;return x[k.id]?LV[x[k.id]]:'';}),x.resp];
 }
@@ -755,10 +784,10 @@ async function downloadXlsx(){
     const ws1=XLSX.utils.aoa_to_sheet(res);ws1['!cols']=[{wch:12},{wch:38},{wch:14},{wch:46},{wch:24},{wch:14},{wch:14},{wch:46},{wch:12}];
     XLSX.utils.book_append_sheet(wb,ws1,'Resumen');
     // Matriz
-    const mx=[...head,['Servicio','Tipo','Cargas',...D.kpis.flatMap(k=>k.type==='ctrl'?[`${k.code} ${k.short} % cumple`,`${k.code} cumple`,`${k.code} parcial`,`${k.code} no cumple`]:k.type==='resp'?[`${k.code} % mismo día`,`${k.code} respuestas`]:[`${k.code} reclamos`]),'Última carga']];
+    const mx=[...head,['Servicio','Tipo','Cargas',...D.kpis.flatMap(k=>k.type==='ctrl'?[`${k.code} ${k.short} % cumple`,`${k.code} cumple`,`${k.code} parcial`,`${k.code} no cumple`,`${k.code} sin carga`]:k.type==='resp'?[`${k.code} % mismo día`,`${k.code} respuestas`]:[`${k.code} reclamos`]),'Última carga']];
     D.servs.forEach(sv=>{const rx=D.x1.filter(x=>x.servicio===sv),l=D.alerts.lastBy(sv);
-      mx.push([sv,tipoDe(sv),rx.filter(x=>x.src!=='rep').length,...D.kpis.flatMap(k=>{const v=kpiVal(k,rx);
-        if(k.type==='ctrl')return [v.v==null?'':+v.v.toFixed(1),v.s.C,v.s.P,v.s.N];if(k.type==='resp')return [v.v==null?'':+v.v.toFixed(1),v.s.n];return [v.v];}),l?dFull(l):'nunca']);});
+      mx.push([sv,tipoDe(sv),rx.filter(x=>x.src==='main').length,...D.kpis.flatMap(k=>{const v=kpiVal(k,rx);
+        if(k.type==='ctrl')return [v.v==null?'':+v.v.toFixed(1),v.s.C,v.s.P,v.s.N,v.s.SC];if(k.type==='resp')return [v.v==null?'':+v.v.toFixed(1),v.s.n];return [v.v];}),l?dFull(l):'nunca']);});
     const ws2=XLSX.utils.aoa_to_sheet(mx);ws2['!cols']=[{wch:26},{wch:14},{wch:8},...Array(30).fill({wch:12})];
     XLSX.utils.book_append_sheet(wb,ws2,'Por servicio');
     // Comparativa
@@ -863,8 +892,8 @@ async function downloadPdf(){
     ['Plantas','Hospitales','Penitenciarías','Otros'].forEach(g=>{const ss=D.servs.filter(s=>tipoDe(s)===g);if(!ss.length)return;
       mRows.push([{content:g.toUpperCase(),colSpan:mHead.length,styles:{fillColor:[242,244,243],textColor:MUT,fontStyle:'bold',fontSize:7}}]);mSt.push(null);
       ss.forEach(sv=>{const rx=D.x1.filter(x=>x.servicio===sv),l=D.alerts.lastBy(sv),st=[];
-        mRows.push([sv,rx.filter(x=>x.src!=='rep').length,...D.kpis.map(k=>{
-          if(k.type==='ctrl'){const s=ctrlStat(rx,k.id);st.push(s.st);return s.n?`${fmt(s.pct)} %${s.N?` (${s.N} NC)`:s.P?` (${s.P} parc.)`:''}`:'-';}
+        mRows.push([sv,rx.filter(x=>x.src==='main').length,...D.kpis.map(k=>{
+          if(k.type==='ctrl'){const s=ctrlStat(rx,k.id);st.push(s.st);return s.n?`${fmt(s.pct)} %${s.N?` (${s.N} NC)`:s.P?` (${s.P} parc.)`:''}${s.SC?` (${s.SC} s/c)`:''}`:'-';}
           if(k.type==='resp'){const r=respStat(rx);st.push(r.st);return r.n?`${fmt(r.pct)} % (${r.n})`:'-';}
           st.push(null);return rx.reduce((a,x)=>a+x.recl,0)||'-';}),l?dLabel(l):'nunca']);mSt.push(st);});});
     tbl({head:[mHead],body:mRows,columnStyles:{0:{cellWidth:44},1:{halign:'right'}},
@@ -955,7 +984,7 @@ async function refresh(){
     const main=toRows(parseCSV(mainTxt));
     let rep=[]; S.missing06=[]; S.err06=null;
     if(repRes.t){const d=parseCSV(repRes.t); rep=d.length?toRows06(d):[];} else S.err06=repRes.e?.message||'error';
-    S.rows=merge06(main,rep);S.source='sheet';S.error=null;S.updated=new Date();
+    S.dupes=0;S.rows=merge06(firstPerDay(main),rep);S.source='sheet';S.error=null;S.updated=new Date();
     const msgs=[];
     if(S.missing.length) msgs.push(`<b>Formulario principal, columnas no encontradas:</b> ${S.missing.join(', ')}.`);
     if(S.missing06.length) msgs.push(`<b>Formulario del repartidor, falta la pregunta:</b> ${S.missing06.join(', ')}. Sin el servicio no se puede asignar la entrega.`);
