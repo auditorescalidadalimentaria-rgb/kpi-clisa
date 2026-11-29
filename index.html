@@ -82,6 +82,22 @@ select,input[type=date]{background:var(--surface);border:1px solid var(--line);b
 .fnote{color:var(--muted);font-size:.84rem}
 .fbar{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:12px}
 
+.login{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;
+  padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.login-card{width:100%;max-width:380px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:24px;display:grid;gap:12px}
+.login-card .brand-mark{margin-bottom:4px}
+.login-card h2{font-size:1.5rem}
+.login-card p{margin:0;color:var(--muted);font-size:.92rem}
+.login-card label{font:500 .7rem/1 var(--f-data);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.login-card input{font:600 1.15rem/1.2 var(--f-data);letter-spacing:.06em;text-transform:uppercase;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);width:100%;box-sizing:border-box}
+.login-card .btn{justify-content:center;padding:11px 12px;font-size:1rem}
+.login-card .login-err{color:var(--crit);font-weight:600}
+.login-card .login-note{font-size:.8rem}
+body.locked .wrap{display:none}
+.user{display:inline-flex;align-items:center;gap:8px;font:500 .78rem/1 var(--f-data);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:3px 3px 3px 11px;background:var(--surface);max-width:100%}
+.user b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.user button{border:0;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:5px 10px;font:600 .75rem/1 var(--f-body);cursor:pointer}
+@media (pointer:coarse){.login-card input{font-size:1.15rem;min-height:48px}.user button{min-height:32px}}
 .banner{padding:12px 14px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn);color:var(--ink);font-size:.9rem;display:grid;gap:4px}
 .banner b{color:var(--warn)}
 
@@ -157,6 +173,21 @@ footer{color:var(--muted);font-size:.8rem;display:grid;gap:4px;max-width:90ch}
 </style>
 </head>
 <body>
+<div id="login" class="login" hidden>
+  <form class="login-card" id="loginForm" autocomplete="off">
+    <div class="brand-mark" aria-label="Clisa Interior S.A.">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45.2" fill="none" stroke="currentColor" stroke-width="5.6"/><path d="M55 10.6A39.7 39.7 0 1 0 55 89.4A24.3 39.4 0 0 1 55 10.6Z" fill="currentColor"/><rect x="53.5" y="19" width="8.3" height="65.5" fill="currentColor"/></svg>
+      <span>Clisa Interior S.A.</span>
+    </div>
+    <h2>Tablero de KPI</h2>
+    <p>Ingresá el código de acceso de tu servicio.</p>
+    <label for="loginCode">Código de acceso</label>
+    <input id="loginCode" type="text" autocapitalize="characters" spellcheck="false" placeholder="Ej.: HCE-7K3P9" required>
+    <p id="loginErr" class="login-err" hidden></p>
+    <button id="loginBtn" class="btn primary" type="submit">Ingresar</button>
+    <p class="login-note">El código queda guardado en este dispositivo hasta que toques «Salir».</p>
+  </form>
+</div>
 <div class="wrap">
 
 <header>
@@ -171,6 +202,7 @@ footer{color:var(--muted);font-size:.8rem;display:grid;gap:4px;max-width:90ch}
     </div>
   </div>
   <div class="hdr-actions">
+    <span id="userChip" class="user" hidden><b id="userName"></b><button id="btnSalir" type="button">Salir</button></span>
     <span id="srcChip" class="chip"><span class="dot"></span><span id="srcText">Conectando…</span></span>
     <button id="btnRefresh" class="btn" type="button">Actualizar</button>
   </div>
@@ -192,7 +224,7 @@ footer{color:var(--muted);font-size:.8rem;display:grid;gap:4px;max-width:90ch}
       <div class="field"><label for="p2From">Desde</label><input type="date" id="p2From" disabled></div>
       <div class="field"><label for="p2To">Hasta</label><input type="date" id="p2To" disabled></div>
     </div>
-    <div class="fgroup">
+    <div class="fgroup" id="fgServ">
       <span class="fgroup-title">Servicios</span>
       <div class="field"><label for="fTipo">Tipo</label>
         <select id="fTipo"><option value="__all">Todos</option><option>Plantas</option><option>Hospitales</option><option>Penitenciarías</option></select></div>
@@ -271,6 +303,9 @@ const CONFIG = {
   SHEET: { id:'1FdyQrkXTx8joewGOQk9AIwvwVEdPuVlF00Ag-SSpfQ0', gid:'718673026' },
   // Formulario del repartidor: solo Control 06. Por servicio y día, su respuesta reemplaza la del formulario principal.
   SHEET_06: { id:'1zPdvpSuDPnZhUNg8wmXU0rZAq2hlV8RjZy0X1RlgpEI', gid:'' },
+  // Aplicación web del Apps Script de accesos (termina en /exec). Con API cargada, cada servicio entra con su código
+  // y recibe solo sus datos; las planillas dejan de ser públicas.
+  API: 'https://script.google.com/macros/s/AKfycbx892wipDD24DouG-_C74Kc0lyjnRN0QJU7fVZ-GxH8q1IDAbY3Dp1xLz5HnyqsebQ0/exec',
   REFRESH_SEC: 30,
   META: 95,         // % de «Cumple» para los controles 01, 02, 03 y 06
   META_RESP: 95,    // % de reclamos respondidos el mismo día
@@ -875,10 +910,48 @@ function setChip(){
   if(S.error){c.className='chip err';$('srcText').textContent=S.updated?`Sin conexión · último dato ${t}`:'No se pudo leer la hoja';return;}
   c.className='chip live';$('srcText').textContent=S.loading?'Leyendo…':`En vivo · ${t} · próxima en ${left} s`;
 }
+/* ===================== ACCESO POR CÓDIGO ===================== */
+const getCode=()=>{try{return localStorage.getItem('kpiCodigo')||'';}catch(e){return S.codigo||'';}};
+const setCode=v=>{S.codigo=v;try{v?localStorage.setItem('kpiCodigo',v):localStorage.removeItem('kpiCodigo');}catch(e){}};
+function showLogin(msg){
+  document.body.classList.add('locked');$('login').hidden=false;
+  $('loginErr').hidden=!msg;$('loginErr').textContent=msg||'';
+  $('loginBtn').disabled=false;$('loginBtn').textContent='Ingresar';
+  setTimeout(()=>$('loginCode').focus(),30);
+}
+function logout(msg){setCode('');if(S.perfil){location.reload();return;}showLogin(msg);}
+function applyPerfil(p){
+  if(S.perfil) return;
+  S.perfil=p;const svc=p.ve!=='TODOS';
+  if(svc){SERVICIOS.splice(0,SERVICIOS.length,p.ve);S.serv=p.ve;S.tipo='__all';}
+  $('fgServ').hidden=svc;
+  $('userName').textContent=svc?p.ve:'Todos los servicios';$('userName').title=p.nombre||'';
+  $('userChip').hidden=false;
+  document.body.classList.remove('locked');$('login').hidden=true;
+}
+async function apiFetch(){
+  const codigo=getCode();
+  const u=`${CONFIG.API}?codigo=${encodeURIComponent(codigo)}${S.logged?'':'&login=1'}&_=${Date.now()}`;
+  const r=await fetch(u,{cache:'no-store'});
+  const j=await r.json();
+  if(!j.ok){const e=new Error(j.error||'error');e.auth=!!j.auth||/intentos/i.test(j.error||'');throw e;}
+  S.logged=true;applyPerfil(j.perfil);
+  return [j.main, j.rep!=null?{t:j.rep}:{e:{message:j.repError||'sin datos'}}];
+}
+$('loginForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const v=$('loginCode').value.toUpperCase().replace(/\s+/g,'').trim();
+  if(!v){showLogin('Escribí tu código.');return;}
+  setCode(v);S.logged=false;$('loginBtn').disabled=true;$('loginBtn').textContent='Verificando…';S.next=0;refresh();
+});
+$('btnSalir').onclick=()=>logout();
+
 async function refresh(){
-  if(S.loading)return;S.loading=true;setChip();
+  if(S.loading)return;
+  if(CONFIG.API&&!getCode()){S.next=Date.now()+864e5;showLogin();return;}
+  S.loading=true;setChip();
   try{
-    const [mainTxt,repRes]=await Promise.all([fetchCSV(CONFIG.SHEET),fetchCSV(CONFIG.SHEET_06).then(t=>({t}),e=>({e}))]);
+    const [mainTxt,repRes]=CONFIG.API?await apiFetch():await Promise.all([fetchCSV(CONFIG.SHEET),fetchCSV(CONFIG.SHEET_06).then(t=>({t}),e=>({e}))]);
     const main=toRows(parseCSV(mainTxt));
     let rep=[]; S.missing06=[]; S.err06=null;
     if(repRes.t){const d=parseCSV(repRes.t); rep=d.length?toRows06(d):[];} else S.err06=repRes.e?.message||'error';
@@ -890,6 +963,8 @@ async function refresh(){
     $('banner').hidden=!msgs.length; $('banner').innerHTML=msgs.join('<br>');
     $('srcDetail').textContent=`Fuente: formulario principal (${main.length} cargas) y formulario del repartidor (${rep.length} entregas). Se relee cada ${CONFIG.REFRESH_SEC} s.`;
   }catch(e){
+    if(e.auth){S.loading=false;S.next=Date.now()+864e5;logout(e.message);return;}
+    if(CONFIG.API&&!S.perfil){S.loading=false;S.next=Date.now()+CONFIG.REFRESH_SEC*1000;showLogin('No se pudo conectar. Revisá la conexión y probá de nuevo.');return;}
     S.error=e.message||'error';
     if(!S.rows.length||S.source==='demo'){S.rows=demoRows();S.source='demo';}
     $('banner').hidden=false;
